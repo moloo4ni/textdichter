@@ -326,18 +326,19 @@ jobs:
       - name: "Smoke: help"
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:PATH = "${{ steps.qt.outputs.qt-root-dir }}\bin;${env:VCPKG_INSTALLATION_ROOT}\installed\x64-windows\bin;$env:PATH"
           $exe = "${env:RUNNER_TEMP}\textdichter-windows-install\bin\textdichter.exe"
-          $helpOutput = & $exe --help 2>&1
+          # Same shape as the version smoke: with $ErrorActionPreference at
+          # its stop default, a bare 2>&1 of a Windows GUI program fails
+          # before $LASTEXITCODE is set.
+          try { $helpOutput = & $exe --help 2>&1 | Out-String } catch { Write-Host "invocation error: $_"; exit 1 }
           Write-Host "exit code: $LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { Write-Host "textdichter --help failed"; exit 1 }
-          $helpText = $helpOutput | Out-String
-          Write-Host $helpText
+          Write-Host $helpOutput
           # The GitHub windows runner uses the English locale, so the help
           # output checked here is the expected English original string.
-          if ($helpText -notmatch "Usage") { exit 1 }
+          if ($helpOutput -notmatch "Usage") { exit 1 }
       - name: "Smoke: help from cmd"
         shell: cmd
         run: |
