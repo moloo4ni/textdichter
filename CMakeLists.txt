@@ -37,7 +37,10 @@ target_include_directories(textdichter_core PUBLIC src)
 target_compile_definitions(textdichter_core PUBLIC TEXTDICHTER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(textdichter_core PUBLIC Qt6::Widgets Qt6::PrintSupport ${TEXTDICHTER_CMARK})
 
-qt_add_executable(textdichter src/main.cpp)
+# WIN32 keeps Windows from opening a console window alongside the editor; on
+# the other systems the property means nothing. Command-line output still
+# works when captured or redirected, which the CI smokes check.
+qt_add_executable(textdichter WIN32 src/main.cpp)
 target_link_libraries(textdichter PRIVATE textdichter_core)
 qt_add_resources(textdichter icons PREFIX /icons BASE data/icons FILES data/icons/textdichter.svg)
 

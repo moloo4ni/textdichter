@@ -338,6 +338,15 @@ jobs:
           # The GitHub windows runner uses the English locale, so the help
           # output checked here is the expected English original string.
           if ($helpText -notmatch "Usage") { exit 1 }
+      - name: "Smoke: help from cmd"
+        shell: cmd
+        run: |
+          set "PATH=%QT_ROOT_DIR%\bin;%VCPKG_INSTALLATION_ROOT%\installed\x64-windows\bin;%PATH%"
+          set "QT_QPA_PLATFORM=offscreen"
+          "%RUNNER_TEMP%\textdichter-windows-install\bin\textdichter.exe" --help > "%RUNNER_TEMP%\help-cmd.txt" 2>&1
+          if errorlevel 1 exit /b 1
+          findstr /C:"Usage" "%RUNNER_TEMP%\help-cmd.txt"
+          if errorlevel 1 exit /b 1
 
   tarball:
     name: Build the binary tarball on Debian 13
