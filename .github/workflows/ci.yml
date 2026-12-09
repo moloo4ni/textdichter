@@ -248,9 +248,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $osInfo = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-          Write-Host "Windows version: $($osInfo.CurrentVersion) build $($osInfo.BuildNumber)"
-          $vswhere = Join-Path ([Environment+SpecialFolder]::ProgramFilesX86) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          Write-Host "Windows: $([System.Environment]::OSVersion.VersionString)"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           Write-Host "Visual Studio: $(& $vswhere -latest -property catalog_productDisplayVersion)"
           cmake --version | Select-Object -First 1
           $qtRoot = "${{ steps.qt.outputs.qt-root-dir }}"
