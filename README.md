@@ -24,8 +24,8 @@ CommonMark only.
 A menu bar and a single column of text, 80 characters wide, in two modes
 (`Ctrl+/`):
 
-- **Code** — the Markdown source, with the markup dimmed.
-- **Preview** — the rendered document, read-only.
+- **Code** - the Markdown source, with the markup dimmed.
+- **Preview** - the rendered document, read-only.
 
 Switching keeps your place in the document. The status bar shows the file
 name, the word count and the mode. The text zooms with `Ctrl++` and `Ctrl+-`
@@ -43,21 +43,21 @@ name, the word count and the mode. The text zooms with `Ctrl++` and `Ctrl+-`
 
 ## Files
 
-- Recent files in **File → Open Recent**.
-- **File → Export as HTML** saves a complete HTML page; **Edit → Copy as HTML**
+- Recent files in **File -> Open Recent**.
+- **File -> Export as HTML** saves a complete HTML page; **Edit -> Copy as HTML**
   copies the rendered selection, or the whole document.
-- **File → Print** prints the rendered document, to paper or to PDF through
+- **File -> Print** prints the rendered document, to paper or to PDF through
   the print dialog.
 
 ## Platforms
 
-| Platform | State |
-|---|---|
-| Linux x86_64, glibc or musl | Supported. Built and tested in CI; the release tarball. |
-| FreeBSD x86_64 | Built and tested in CI. Build it from source. |
-| macOS (Apple silicon) | Built and tested in CI with Homebrew's Qt. No app bundle; not tried by hand on a desktop. |
-| Windows x64 | Not supported yet. |
-| Other systems and architectures | Not tested. |
+- Linux x86_64, glibc or musl: supported. Built and tested in CI, and it is
+  what the release tarball is for.
+- FreeBSD x86_64: built and tested in CI. Build it from source.
+- macOS (Apple silicon): built and tested in CI with Homebrew's Qt. No app
+  bundle, and not tried by hand on a real desktop.
+- Windows x64: not supported yet.
+- Anything else: not tested.
 
 "Built and tested in CI" means: compiled with warnings as errors, the unit
 tests, an install and a start without a display. It is no substitute for
