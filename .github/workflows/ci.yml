@@ -344,22 +344,13 @@ jobs:
       - name: "Smoke: help from cmd"
         shell: cmd
         run: |
-          echo QT_ROOT_DIR=%QT_ROOT_DIR%
           set "PATH=%QT_ROOT_DIR%\bin;%VCPKG_INSTALLATION_ROOT%\installed\x64-windows\bin;%PATH%"
           set "QT_QPA_PLATFORM=offscreen"
           set "EXE=%RUNNER_TEMP%\textdichter-windows-install\bin\textdichter.exe"
-          rem A GUI program may not return to cmd, so poll for its output.
-          start "" /b "%EXE%" --help 1> "%RUNNER_TEMP%\help-cmd.txt" 2>&1
-          for /l %%i in (1,1,30) do (
-              if exist "%RUNNER_TEMP%\help-cmd.txt" findstr /C:"Usage" "%RUNNER_TEMP%\help-cmd.txt" >nul 2>&1 && goto :found
-              ping -n 2 127.0.0.1 >nul
-          )
-          echo The editor printed no help within 30 s:
-          type "%RUNNER_TEMP%\help-cmd.txt" 2>nul
-          taskkill /im textdichter.exe /f >nul 2>&1
-          exit /b 1
-          :found
-          findstr /C:"Usage" "%RUNNER_TEMP%\help-cmd.txt"
+          rem Into a pipe, as the PowerShell smoke does: redirected to a file,
+          rem a Windows GUI program wrote nothing and hung the step.
+          "%EXE%" --help 2>&1 | findstr /C:"Usage"
+          if errorlevel 1 exit /b 1
 
   tarball:
     name: Build the binary tarball on Debian 13
