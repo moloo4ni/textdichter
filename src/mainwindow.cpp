@@ -832,10 +832,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     switch (event->type()) {
     case QEvent::KeyPress: {
+#ifdef Q_OS_LINUX
         // Qt falls back to the Latin key for letter shortcuts (Ctrl+S works on a
         // Russian layout), but not for punctuation: there the "/" key types ".",
         // so Ctrl+/ never matches. Match it by physical key as well: xkb keycode
-        // 61 (evdev KEY_SLASH + 8), the same on xcb and Wayland.
+        // 61 (evdev KEY_SLASH + 8), the same on xcb and Wayland. Elsewhere the
+        // number is not xkb's, so there only Qt's own matching applies.
         if (!watched->isWidgetType() || static_cast<QWidget *>(watched)->window() != this)
             break;
         const auto *key = static_cast<QKeyEvent *>(event);
@@ -845,6 +847,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             m_previewAction->trigger();
             return true;
         }
+#endif
         break;
     }
     case QEvent::DragEnter:

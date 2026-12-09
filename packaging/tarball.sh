@@ -19,24 +19,21 @@ cmake --install "$work/cmark-build"
 
 # Qt built with -mno-direct-extern-access, as on Arch, refuses programs built
 # without it; a Qt built without it takes them either way. The flag is x86-64
-# only and spelled differently by each compiler.
+# only and spelled differently by each compiler; compilers that are too old
+# lack both the flag and the feature it turns off.
 cxx=${CXX:-c++}
 command -v "$cxx" >/dev/null 2>&1 || { echo "error: C++ compiler '$cxx' not found" >&2; exit 1; }
-version=$("$cxx" --version 2>/dev/null | head -n 1 || true)
-case $version in
-    *clang*) compiler=clang ;;
-    *GCC*|*Free\ Software\ Foundation*) compiler=gcc ;;
-    *) compiler=unknown ;;
-esac
 direct_access_flag=
 if [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ]; then
-    case $compiler in
-        gcc) direct_access_flag=-mno-direct-extern-access ;;
-        clang) direct_access_flag=-fno-direct-access-external-data ;;
-        *) echo "warning: unknown C++ compiler '$cxx': not passing a direct-access flag" >&2 ;;
-    esac
+    for flag in -fno-direct-access-external-data -mno-direct-extern-access; do
+        if "$cxx" "$flag" -x c++ -c /dev/null -o /dev/null >/dev/null 2>&1; then
+            direct_access_flag=$flag
+            break
+        fi
+    done
 fi
-echo "tarball: compiler=$compiler flag=${direct_access_flag:-none}" >&2
+echo "tarball: compiler=$cxx flag=${direct_access_flag:-none}" >&2
+"$cxx" --version 2>/dev/null | head -n 1 >&2 || true
 
 PKG_CONFIG_PATH="$work/cmark/lib/pkgconfig" cmake -S . -B "$work/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \

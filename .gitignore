@@ -1,2 +1,12 @@
 build/
 dist/
+
+# Local design notes and the old prototype are not part of the repository.
+docs/
+prototype/
+
+# makepkg output and downloaded sources
+packaging/aur/pkg/
+packaging/aur/src/
+packaging/aur/*.pkg.tar.*
+packaging/aur/*.tar.gz

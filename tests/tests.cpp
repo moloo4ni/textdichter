@@ -293,7 +293,9 @@ private slots:
     }
 
     // On a Russian layout the "/" key types "." — Ctrl+/ must still switch modes,
-    // while Ctrl+. on the actual period key must not.
+    // while Ctrl+. on the actual period key must not. The key is matched by its
+    // xkb keycode, which only Linux reports. The numbers are put into the events
+    // as they are: this checks the matching, not what a keyboard really sends.
     void previewShortcutOnRussianLayout()
     {
         MainWindow window;
@@ -309,8 +311,13 @@ private slots:
         };
         press(60); // the period key
         QVERIFY(!toggle->isChecked());
+#ifdef Q_OS_LINUX
         press(61); // the slash key
         QVERIFY(toggle->isChecked());
+#else
+        press(61); // no xkb keycode here: another key, which must not switch modes
+        QVERIFY(!toggle->isChecked());
+#endif
     }
 
     void formatInline_data()

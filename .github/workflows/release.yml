@@ -18,8 +18,11 @@ jobs:
     runs-on: ubuntu-24.04
     container: archlinux:latest
     steps:
+      # On Arch, clang brings in gcc for the C++ standard library headers.
       - name: Install dependencies
-        run: pacman -Syu --noconfirm --needed base-devel cmake ninja git qt6-base qt6-svg qt6-tools cmark
+        run: >-
+          pacman -Syu --noconfirm --needed
+          cmake ninja git qt6-base qt6-svg qt6-tools cmark clang
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Verify tag matches project version
         shell: bash
@@ -29,7 +32,7 @@ jobs:
             echo "tag ${GITHUB_REF_NAME} does not match project version ${version}" >&2
             exit 1
           fi
-      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER=/usr/bin/clang++
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
 
@@ -41,13 +44,14 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       LC_ALL: C.UTF-8
     steps:
+      # build-essential brings make and the C++ standard library headers; clang++ compiles.
       - name: Install dependencies
         run: >-
           apt-get update && apt-get install -y --no-install-recommends
-          build-essential cmake ninja-build pkgconf curl ca-certificates
+          build-essential clang cmake ninja-build pkgconf curl ca-certificates
           qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6svg6
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: sh packaging/tarball.sh
+      - run: CXX=clang++ sh packaging/tarball.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: tarball

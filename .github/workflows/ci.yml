@@ -15,25 +15,17 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test on Arch Linux (${{ matrix.compiler }})
+    name: Build and test on Arch Linux (clang)
     runs-on: ubuntu-24.04
     container: archlinux:latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - compiler: gcc
-            cxx: /usr/bin/g++
-          - compiler: clang
-            cxx: /usr/bin/clang++
     steps:
+      # On Arch, clang brings in gcc for the C++ standard library headers.
       - name: Install dependencies
         run: >-
           pacman -Syu --noconfirm --needed
-          base-devel cmake ninja git qt6-base qt6-svg qt6-tools cmark
-          ${{ matrix.compiler == 'clang' && 'clang' || '' }}
+          cmake ninja git qt6-base qt6-svg qt6-tools cmark clang
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DCMAKE_CXX_COMPILER=/usr/bin/clang++
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
       - run: DESTDIR=staging cmake --install build
@@ -69,10 +61,6 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
               -DCMAKE_CXX_COMPILER=/usr/bin/clang++
-
-          echo "=== compiler check ==="
-          grep -h -e CMAKE_CXX_COMPILER_ID -e CMAKE_CXX_COMPILER_VERSION \
-              /tmp/build/CMakeFiles/*/CMakeCXXCompiler.cmake
 
           echo "=== build ==="
           cmake --build /tmp/build
@@ -138,10 +126,6 @@ jobs:
                 -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
                 -DCMAKE_CXX_COMPILER=/usr/bin/clang++
 
-            echo "=== compiler check ==="
-            grep -h -e CMAKE_CXX_COMPILER_ID -e CMAKE_CXX_COMPILER_VERSION \
-                "$build_dir"/CMakeFiles/*/CMakeCXXCompiler.cmake
-
             echo "=== build ==="
             cmake --build "$build_dir"
 
@@ -201,10 +185,6 @@ jobs:
               -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
               -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
               -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
-
-          echo "=== compiler check ==="
-          grep -h -e CMAKE_CXX_COMPILER_ID -e CMAKE_CXX_COMPILER_VERSION \
-              "$build_dir"/CMakeFiles/*/CMakeCXXCompiler.cmake
 
           echo "=== build ==="
           cmake --build "$build_dir"
@@ -268,132 +248,36 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-
           $osInfo = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"
           Write-Host "Windows version: $($osInfo.CurrentVersion) build $($osInfo.BuildNumber)"
-          $processArch = $env:PROCESSOR_ARCHITEW6432
-          if (-not $processArch) { $processArch = $env:PROCESSOR_ARCHITEW64 }
-          if (-not $processArch) { $processArch = $env:PROCESSOR_ARCHITECTURE }
-          Write-Host "Process architecture: $processArch"
-          Write-Host "Target architecture: x64"
-
-          $programFilesX86 = [Environment]::GetFolderPath(
-              [Environment+SpecialFolder]::ProgramFilesX86
-          )
-          $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
-
-          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
-              throw "vswhere.exe not found at expected path: $vswhere"
-          }
-          $vsPath = ("" + (& $vswhere -latest -property installationPath -utf8)).Trim()
-          $vsVersion = ("" + (& $vswhere -latest -property catalog_productDisplayVersion -utf8)).Trim()
-          Write-Host "Visual Studio: $vsVersion"
-          Write-Host "Visual Studio install path: $vsPath"
-
-          $clangClCandidates = @(
-              (Join-Path $vsPath 'VC\Tools\Llvm\bin\clang-cl.exe'),
-              (Join-Path $vsPath 'VC\Tools\Llvm\x64\bin\clang-cl.exe')
-          )
-          $clangCl = $null
-          foreach ($clangClCandidate in $clangClCandidates) {
-              if (!(Test-Path -LiteralPath $clangClCandidate -PathType Leaf)) { continue }
-              Write-Host "Trying clang-cl candidate: $clangClCandidate"
-              try {
-                  & "$clangClCandidate" --version
-                  if ($LASTEXITCODE -eq 0) { $clangCl = $clangClCandidate; break }
-              } catch {
-                  Write-Host "clang-cl candidate failed: $clangClCandidate -> $($_.Exception.Message)"
-              }
-          }
-          if (-not $clangCl) {
-              Write-Host "No runnable clang-cl.exe found. Checked candidates:"
-              foreach ($clangClCandidate in $clangClCandidates) { Write-Host "clang-cl candidate: $clangClCandidate -> exists: $(Test-Path -LiteralPath $clangClCandidate -PathType Leaf)" }
-              exit 1
-          }
-          Write-Host "clang-cl: $clangCl"
-          & "$clangCl" --version
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-          cmake --version
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          ninja --version
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
+          $vswhere = Join-Path ([Environment+SpecialFolder]::ProgramFilesX86) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          Write-Host "Visual Studio: $(& $vswhere -latest -property catalog_productDisplayVersion)"
+          cmake --version | Select-Object -First 1
           $qtRoot = "${{ steps.qt.outputs.qt-root-dir }}"
           Write-Host "Qt root: $qtRoot"
-          Select-String -Path (Join-Path $qtRoot "lib\cmake\Qt6\Qt6ConfigVersion.cmake") -Pattern "Qt6_VERSION"
-
-          # qt_add_translations() in CMakeLists.txt requires the Qt6::LinguistTools
-          # component: Qt6LinguistToolsConfig.cmake plus the lupdate/lrelease tools.
-          $qtLinguistToolsConfig = Join-Path $qtRoot "lib\cmake\Qt6LinguistTools\Qt6LinguistToolsConfig.cmake"
-          if (!(Test-Path $qtLinguistToolsConfig)) { Write-Host "Qt6LinguistToolsConfig.cmake not found: $qtLinguistToolsConfig"; exit 1 }
-          Write-Host "Qt6LinguistToolsConfig.cmake found: $qtLinguistToolsConfig"
-          foreach ($qtLinguistTool in @("lupdate", "lrelease")) {
-            $qtLinguistToolExe = Join-Path $qtRoot "bin\$($qtLinguistTool).exe"
-            if (!(Test-Path $qtLinguistToolExe)) { Write-Host "Qt Linguist tool not found: $qtLinguistToolExe"; exit 1 }
-            Write-Host "Qt Linguist tool found: $qtLinguistToolExe"
+          # qt_add_translations() needs them; without the component CMake only warns.
+          foreach ($tool in @("lupdate", "lrelease")) {
+              if (!(Test-Path (Join-Path $qtRoot "bin\$tool.exe"))) {
+                  Write-Host "Qt Linguist tool not found: $qtRoot\bin\$tool.exe"
+                  exit 1
+              }
           }
       - name: Configure
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $buildDir = "${env:RUNNER_TEMP}\textdichter-windows-build"
-          cmake -S "${env:GITHUB_WORKSPACE}" -B "$buildDir" -G "Visual Studio 17 2022" -A x64 -T ClangCL -DCMAKE_COMPILE_WARNING_AS_ERROR=ON "-DCMAKE_TOOLCHAIN_FILE=${env:VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=${{ steps.qt.outputs.qt-root-dir }}"
+          # CMake names the compiler while configuring; its files for the Visual
+          # Studio generator do not record it in a form worth parsing.
+          $output = cmake -S "${env:GITHUB_WORKSPACE}" -B "${env:RUNNER_TEMP}\textdichter-windows-build" `
+              -G "Visual Studio 17 2022" -A x64 -T ClangCL -DCMAKE_COMPILE_WARNING_AS_ERROR=ON `
+              "-DCMAKE_TOOLCHAIN_FILE=${env:VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake" `
+              "-DCMAKE_PREFIX_PATH=${{ steps.qt.outputs.qt-root-dir }}" | Out-String
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Show compiler
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $buildDir = "${env:RUNNER_TEMP}\textdichter-windows-build"
-          $compilerCache = Select-String -Path "$buildDir\CMakeCache.txt" -Pattern "CMAKE_CXX_COMPILER_ID|CMAKE_CXX_COMPILER_VERSION|CMAKE_CXX_COMPILER:|CMAKE_GENERATOR:|CMAKE_GENERATOR_TOOLSET:|Qt6_DIR:|cmark"
-          if (!$compilerCache) { Write-Host "CMake cache compiler info not found: $buildDir\CMakeCache.txt"; exit 1 }
-          $compilerCacheLines = @($compilerCache | ForEach-Object { $_.Line })
-          $compilerCacheText = $compilerCacheLines -join "`n"
-
-          # Condition 1: the generator toolset must be exactly ClangCL.
-          $toolsetLines = @($compilerCacheLines | Where-Object { $_ -match "^CMAKE_GENERATOR_TOOLSET" })
-          if ($toolsetLines.Count -eq 0) { Write-Host "CMAKE_GENERATOR_TOOLSET not found in cache: $compilerCacheText"; exit 1 }
-          $toolsetLine = $toolsetLines[0]
-          if ($toolsetLine -notmatch "^CMAKE_GENERATOR_TOOLSET[^=]*=(.*)") { Write-Host "Malformed CMAKE_GENERATOR_TOOLSET entry in cache: $toolsetLine"; exit 1 }
-          $toolset = $matches[1].Trim()
-          if ($toolset -ne "ClangCL") { Write-Host "Generator toolset is not ClangCL: $toolsetLine"; exit 1 }
-
-          # Conditions 2 and 3: the compiler under test is recorded in the generated
-          # CMakeCXXCompiler.cmake metadata; the Visual Studio + ClangCL cache may not expose a
-          # compiler key, so the cache alone is not sufficient.
-          $compilerIdValue = $null
-          $compilerPath = $null
-          $compilerIdFiles = Get-ChildItem -Path (Join-Path $buildDir "CMakeFiles") -Recurse -Filter "CMakeCXXCompiler.cmake" -ErrorAction SilentlyContinue
-          foreach ($compilerIdFile in $compilerIdFiles) {
-            $content = Get-Content -Raw $compilerIdFile.FullName
-            foreach ($compilerLine in ($content -split "`r?`n")) {
-              if ($compilerLine -notmatch "^CMAKE_CXX_COMPILER([^_]|$)") { continue }
-              $compilerKeyValue = $compilerLine.Trim()
-              $compilerParts = $compilerKeyValue -split ':', 2
-              if ($compilerParts.Count -lt 2) { continue }
-              $compilerValue = $compilerParts[1].Trim()
-              $compilerValueEqPos = $compilerValue.IndexOf('=')
-              if ($compilerValueEqPos -ge 0) { $compilerValue = $compilerValue.Substring($compilerValueEqPos + 1).Trim() }
-              if ($compilerValue -and -not $compilerPath) { $compilerPath = $compilerValue }
-            }
-            if ($content -notmatch "CMAKE_CXX_COMPILER_ID") { continue }
-            foreach ($compilerLine in ($content -split "`r?`n")) {
-              if ($compilerLine -notmatch "^CMAKE_CXX_COMPILER_ID") { continue }
-              $idKeyValue = $compilerLine.Trim()
-              $idParts = $idKeyValue -split ':', 2
-              if ($idParts.Count -lt 2) { continue }
-              $idValue = $idParts[1].Trim()
-              $idValueEqPos = $idValue.IndexOf('=')
-              if ($idValueEqPos -ge 0) { $idValue = $idValue.Substring($idValueEqPos + 1).Trim() }
-              if (-not $compilerIdValue) { $compilerIdValue = $idValue }
-            }
+          Write-Host $output
+          if ($output -notmatch "CXX compiler identification is Clang") {
+              Write-Host "The C++ compiler is not Clang"
+              exit 1
           }
-          if (-not $compilerPath) { Write-Host "CMAKE_CXX_COMPILER not found in generated CMake compiler metadata: $buildDir"; exit 1 }
-          if (-not (Test-Path -LiteralPath $compilerPath -PathType Leaf)) { Write-Host "Selected C++ compiler not found: $compilerPath"; exit 1 }
-          if ((Split-Path -Path $compilerPath -Leaf) -ne "clang-cl.exe") { Write-Host "Selected C++ compiler is not clang-cl.exe: $compilerPath"; exit 1 }
-          if ($compilerIdValue -ne "Clang") { Write-Host "CXX compiler ID is not Clang: $compilerIdValue"; exit 1 }
-
-          Write-Host "ClangCL compiler configuration confirmed: toolset=$toolset compiler=$compilerPath id=$compilerIdValue"
       - name: Build
         shell: pwsh
         run: |
@@ -436,7 +320,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $versionText = $versionOutput | Out-String
           Write-Host $versionText
-          if ($versionText -notmatch "1\.0\.0") { exit 1 }
+          $expected = (Select-String -Path "${env:GITHUB_WORKSPACE}\CMakeLists.txt" -Pattern 'VERSION (\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
+          if (!$expected) { Write-Host "Version not found in CMakeLists.txt"; exit 1 }
+          if ($versionText -notmatch [regex]::Escape($expected)) { Write-Host "Expected version $expected"; exit 1 }
       - name: "Smoke: help"
         shell: pwsh
         run: |
@@ -460,10 +346,11 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       LC_ALL: C.UTF-8
     steps:
+      # build-essential brings make and the C++ standard library headers; clang++ compiles.
       - name: Install dependencies
         run: >-
           apt-get update && apt-get install -y --no-install-recommends
-          build-essential cmake ninja-build pkgconf curl ca-certificates
+          build-essential clang cmake ninja-build pkgconf curl ca-certificates
           qt6-base-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6svg6
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - run: sh packaging/tarball.sh
+      - run: CXX=clang++ sh packaging/tarball.sh
